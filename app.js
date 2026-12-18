@@ -6,7 +6,7 @@ import { Server } from "socket.io";
 import mongoose from "mongoose";
 import cors from "cors";
 // import adminRoutes from "./routes/admin/adminRoutes.js";
-import userRoutes from "./routes/user/userRoutes.js";
+import userRoutes from "./routes/User/userRoutes.js";
 import SO_Routes from "./routes/salesOrder/SO_Routes.js";
 import sapFetchRoutes from "./routes/salesOrder/sapFetchRoutes.js";
 import DesignRoutes from "./routes/design/designRoutes.js";

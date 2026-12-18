@@ -2,7 +2,7 @@ import express from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import speakeasy from "speakeasy";
-import userSchema from "../../models/user/userSchema.js";
+import userSchema from "../../models/User/userSchema.js";
 import protect from "../../middlewares/authMiddleware.js";
 
 const router = express.Router();

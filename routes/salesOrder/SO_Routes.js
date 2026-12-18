@@ -1,12 +1,15 @@
 import express from "express";
-import salesOrder from "../../models/SalesOrder/SO_Schema.js";
+import salesOrder from "../../models/salesOrder/SO_Schema.js";
 
 const router = express.Router();
 
 // Get all
 router.get("/", async (req, res) => {
   try {
-    const data = await salesOrder.find({ status: 1 });
+    const data = await salesOrder.find({
+      status: 1,
+      sap_cancelled: { $ne: true },
+    });
 
     const latestSync = await salesOrder
       .findOne()

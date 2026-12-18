@@ -1,3 +1,5 @@
+import Order from "../../models/salesOrder/SO_Schema.js";
+import { guardSave } from "../salesOrder/sapReview.js";
 import express from "express";
 import Design from "../../models/design/designSchema.js";
 import { uploadComp } from "../../middlewares/multer.js";
@@ -83,6 +85,8 @@ router.post("/add", uploadComp.any(), async (req, res) => {
 
     let componentData = safeParse(components) || {};
 
+    if (typeof unique_id !== "string" || !unique_id.trim())
+      return res.status(400).json({ error: "Sales order ID required" });
     const existingDesign = await Design.findOne({ unique_id });
 
     // Design
@@ -290,12 +294,31 @@ router.post("/add", uploadComp.any(), async (req, res) => {
       (key) => updateData[key] === undefined && delete updateData[key],
     );
 
+    const order = await Order.findOne({ unique_id })
+      .select("+sap_decision")
+      .lean();
+    const reason = guardSave(order, existingDesign, req.body);
+    if (reason)
+      return res
+        .status(409)
+        .json({
+          success: false,
+          error: reason,
+          message: reason,
+          code: "SAP_HOLD",
+        });
     const design = await Design.findOneAndUpdate(
-      { unique_id },
+      existingDesign
+        ? { unique_id, updatedAt: existingDesign.updatedAt ?? null }
+        : { unique_id, _id: { $exists: false } },
       { $set: updateData },
-      { new: true, upsert: true },
+      { new: true, upsert: !existingDesign },
     );
 
+    if (!design)
+      return res
+        .status(409)
+        .json({ error: "Design changed. Reload before saving." });
     io.emit("design:updated");
 
     res.status(201).json({

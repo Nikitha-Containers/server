@@ -15,6 +15,7 @@ const SO_Schema = new mongoose.Schema(
 
     saleorder_no: { type: Number, required: true },
     doc_number: { type: Number },
+    doc_entry: { type: Number },
     doc_rate: { type: Number },
 
     file_ext: { type: String, default: "" },
@@ -71,6 +72,15 @@ const SO_Schema = new mongoose.Schema(
     source_path: { type: String, default: "" },
     status: { type: Number, default: 1 }, // 1 = Active , 0 = Cancel
 
+    sap_cancelled: Boolean,
+    sap_revision: String,
+    sap_last_event: Date,
+    sap_decision: { type: mongoose.Schema.Types.Mixed, select: false },
+    sap_events: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: undefined,
+      select: false,
+    },
     sap_sync_time: { type: Date, default: null },
   },
   { timestamps: true },
