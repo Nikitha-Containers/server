@@ -96,6 +96,7 @@ SO_Schema.index(
 );
 SO_Schema.index({ status: 1, saleorder_no: -1, item_line_no: -1 });
 
+SO_Schema.index({ card_code: 1, saleorder_no: -1, item_line_no: -1 });
 const salesOrder = mongoose.model("salesOrder", SO_Schema);
 
 export default salesOrder;
