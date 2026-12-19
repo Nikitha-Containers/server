@@ -1,3 +1,4 @@
+import { subscribe } from "./routes/salesOrder/orderEvents.js";
 import dotenv from "dotenv";
 dotenv.config();
 import express from "express";
@@ -29,6 +30,7 @@ export const io = new Server(httpServer, {
 });
 
 io.on("connection", (socket) => {
+  subscribe(socket);
   console.log("Client connected:", socket.id);
   socket.on("disconnect", () => {
     console.log(" Client disconnected:", socket.id);

@@ -88,6 +88,14 @@ const SO_Schema = new mongoose.Schema(
 
 SO_Schema.index({ saleorder_no: 1, item_line_no: 1 }, { unique: true });
 
+SO_Schema.index({ sap_sync_time: -1 });
+SO_Schema.index({ sap_last_event: -1 }, { sparse: true });
+SO_Schema.index(
+  { sap_cancelled: 1 },
+  { partialFilterExpression: { sap_cancelled: true } },
+);
+SO_Schema.index({ status: 1, saleorder_no: -1, item_line_no: -1 });
+
 const salesOrder = mongoose.model("salesOrder", SO_Schema);
 
 export default salesOrder;

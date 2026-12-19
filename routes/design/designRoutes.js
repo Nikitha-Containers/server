@@ -1,5 +1,5 @@
 import Order from "../../models/salesOrder/SO_Schema.js";
-import { guardSave } from "../salesOrder/sapReview.js";
+import { invalidateReviews, guardSave } from "../salesOrder/sapReview.js";
 import express from "express";
 import Design from "../../models/design/designSchema.js";
 import { uploadComp } from "../../middlewares/multer.js";
@@ -319,6 +319,7 @@ router.post("/add", uploadComp.any(), async (req, res) => {
       return res
         .status(409)
         .json({ error: "Design changed. Reload before saving." });
+    invalidateReviews();
     io.emit("design:updated");
 
     res.status(201).json({
