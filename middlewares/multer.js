@@ -1,33 +1,30 @@
 import multer from "multer";
-import path from "path";
-import fs from "fs";
+import path from "node:path";
+import fs from "node:fs";
+import { randomUUID } from "node:crypto";
+import { safeName } from "./access.js";
 
-const uploadFolder = "uploads";
-
-if (!fs.existsSync(uploadFolder)) {
-  fs.mkdirSync(uploadFolder, { recursive: true });
-}
-
+fs.mkdirSync("uploads", { recursive: true });
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadFolder);
-  },
-  filename: (req, file, cb) => {
-    const dateObj = new Date();
-    const day = String(dateObj.getDate()).padStart(2, "0");
-    const month = String(dateObj.getMonth() + 1).padStart(2, "0");
-    const year = dateObj.getFullYear();
-    const hours = String(dateObj.getHours()).padStart(2, "0");
-    const minutes = String(dateObj.getMinutes()).padStart(2, "0");
-    const seconds = String(dateObj.getSeconds()).padStart(2, "0");
-
-    const component = file.fieldname;
-
-    const originalName = file.originalname.replace(/\s+/g, "-");
-
-    const finalName = `${day}-${month}-${year}_${hours}-${minutes}-${seconds}-${component}-${originalName}`;
-    cb(null, finalName);
+  destination: "uploads",
+  filename: (_req, file, cb) =>
+    cb(null, randomUUID() + path.extname(file.originalname).toLowerCase()),
+});
+export const uploadComp = multer({
+  storage,
+  limits: { fileSize: 20 * 1024 * 1024, files: 16, fields: 80 },
+  fileFilter(req, file, cb) {
+    if (
+      req.user.department !== "Designing" ||
+      !safeName(file.fieldname) ||
+      !/^\.(png|jpe?g|gif|webp|bmp|tiff?|pdf)$/i.test(
+        path.extname(file.originalname),
+      )
+    ) {
+      return cb(
+        Object.assign(new Error("Unsupported upload"), { status: 400 }),
+      );
+    }
+    cb(null, true);
   },
 });
-
-export const uploadComp = multer({ storage });

@@ -1,11 +1,47 @@
+import {installPlanning,invalidatePlans} from "./planning.js";
+import {installDashboard,invalidateDashboard} from "./dashboard.js";
+import { ownedUpdate, safeName } from "../../middlewares/access.js";
+import { unlink } from "node:fs/promises";
 import Order from "../../models/salesOrder/SO_Schema.js";
-import { invalidateReviews, guardSave } from "../salesOrder/sapReview.js";
+import {
+  validateTransition,
+  persist,
+  stale,
+  canRevise,
+  versionOf,
+} from "./workflow.js";
+import { invalidateReviews } from "../salesOrder/sapReview.js";
 import express from "express";
 import Design from "../../models/design/designSchema.js";
 import { uploadComp } from "../../middlewares/multer.js";
-import { io } from "../../app.js";
+import { io } from "../../application.js";
 
 const router = express.Router();
+installDashboard(router);
+installPlanning(router);
+
+function reject(res, problem) {
+  const { status, code, message } = problem;
+  return res
+    .status(status)
+    .json({ success: false, code, message, error: message });
+}
+
+// Only the Designing editor needs to check for a pre-planning SAP exception.
+router.get("/revision/:id", async (req, res) => {
+  if (req.user.department !== "Designing") return res.sendStatus(403);
+  const unique_id = req.params.id;
+  const [order, design] = await Promise.all([
+    Order.findOne({ unique_id }).select("+sap_decision").lean(),
+    Design.findOne({ unique_id }).lean(),
+  ]);
+  const allowed = canRevise(order, design);
+  res.json({
+    allowed,
+    version: versionOf(design),
+    quantity: allowed ? order.item_quantity : null,
+  });
+});
 
 // Add a Design
 const safeParse = (value) => {
@@ -15,13 +51,17 @@ const safeParse = (value) => {
     if (typeof value === "object") return value;
     return null;
   } catch (err) {
-    console.error("JSON parse failed:", value);
     return null;
   }
 };
 
 router.post("/add", uploadComp.any(), async (req, res) => {
   try {
+    let saved = false;
+    res.once("finish", () => {
+      if (!saved)
+        for (const file of req.files || []) unlink(file.path).catch(() => {});
+    });
     const {
       unique_id,
       saleorder_no,
@@ -85,8 +125,20 @@ router.post("/add", uploadComp.any(), async (req, res) => {
 
     let componentData = safeParse(components) || {};
 
+    if (
+      components !== undefined &&
+      (!safeParse(components) ||
+        typeof componentData !== "object" ||
+        Array.isArray(componentData) ||
+        !Object.keys(componentData).every(safeName))
+    )
+      return res.status(400).json({ message: "Invalid components" });
+    if (
+      req.files?.some((file) => !Object.hasOwn(componentData, file.fieldname))
+    )
+      return res.status(400).json({ message: "Unknown component file" });
     if (typeof unique_id !== "string" || !unique_id.trim())
-      return res.status(400).json({error:"Sales order ID required"});
+      return res.status(400).json({ error: "Sales order ID required" });
     const existingDesign = await Design.findOne({ unique_id });
 
     // Design
@@ -294,17 +346,39 @@ router.post("/add", uploadComp.any(), async (req, res) => {
       (key) => updateData[key] === undefined && delete updateData[key],
     );
 
-    const order = await Order.findOne({unique_id}).select("+sap_decision").lean();
-    const reason = guardSave(order,existingDesign,req.body);
-    if (reason) return res.status(409).json({success:false,error:reason,message:reason,code:"SAP_HOLD"});
-    const design = await Design.findOneAndUpdate(
-      existingDesign ? { unique_id, updatedAt:existingDesign.updatedAt ?? null } : {unique_id, _id:{$exists:false}},
-      { $set: updateData },
-      { new: true, upsert: !existingDesign },
+    if (!existingDesign && req.user.department !== "Designing")
+      return reject(res, {
+        status: 409,
+        code: "PREVIOUS_STAGE",
+        message: "Complete Designing first.",
+      });
+    const patch = ownedUpdate(req.user, updateData, req.body, existingDesign);
+    if (!patch)
+      return res
+        .status(403)
+        .json({ message: "Department cannot save these fields." });
+    const order = await Order.findOne({ unique_id })
+      .select("+sap_decision")
+      .lean();
+    const raw = req.body.expectedVersion;
+    const expectedVersion =
+      typeof raw === "string" && /^(-1|0|[1-9]\d*)$/.test(raw)
+        ? Number(raw)
+        : raw;
+    const problem = validateTransition(
+      req.user.department,
+      order,
+      existingDesign,
+      { ...req.body, expectedVersion },
+      patch,
     );
-
-    if (!design) return res.status(409).json({error:"Design changed. Reload before saving."});
+    if (problem) return reject(res, problem);
+    const design = await persist(Design, existingDesign, patch);
+    if (!design) return reject(res, stale());
+    saved = true;
     invalidateReviews();
+    invalidateDashboard();
+    if(req.user.department==="Planning")invalidatePlans();
     io.emit("design:updated");
 
     res.status(201).json({
@@ -313,7 +387,8 @@ router.post("/add", uploadComp.any(), async (req, res) => {
       design,
     });
   } catch (error) {
-    console.error(error);
+    if (error.code === 11000) return reject(res, stale());
+    console.error(error.name);
     res.status(400).json({ success: false, error: error.message });
   }
 });

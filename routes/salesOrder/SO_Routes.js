@@ -1,12 +1,12 @@
-import { io } from "../../app.js";
-import protect from "../../middlewares/authMiddleware.js";
+import { io } from "../../application.js";
+
 import { ordersChanged } from "./orderEvents.js";
 import express from "express";
 import salesOrder from "../../models/salesOrder/SO_Schema.js";
 
 const router = express.Router();
 
-router.post("/changes", protect, async (req,res)=>{
+router.post("/changes", async (req,res)=>{
   const ids=req.body?.ids;
   if (!Array.isArray(ids) || !ids.length || ids.length>200 ||
       ids.some(id=>typeof id!=="string" || !/^SO_\d+_\d+$/.test(id)))

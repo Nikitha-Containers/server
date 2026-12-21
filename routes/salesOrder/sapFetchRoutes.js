@@ -7,7 +7,7 @@ import { coordinator } from "./sapCoordinator.js";
 import express from "express";
 import axios from "axios";
 import cron from "node-cron";
-import { io } from "../../app.js";
+import { io } from "../../application.js";
 import salesOrder from "../../models/salesOrder/SO_Schema.js";
 import User from "../../models/User/userSchema.js";
 import protect from "../../middlewares/authMiddleware.js";
@@ -85,7 +85,7 @@ mongoose.connection.once("open", () => {
   getService().init().catch(error => console.error("SAP history index setup failed", error.code));
 });
 
-cron.schedule("*/15 * * * *", async () => {
+export const scheduleSync = () => cron.schedule("*/15 * * * *", async () => {
   try {
     console.info("Scheduled SAP sync", await getService().execute({ automatic: true }));
   } catch (error) {

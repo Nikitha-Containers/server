@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
+    "check:access": "node scripts/checkAccess.js",
+    "check:workflow": "node scripts/checkWorkflow.js",
     "start": "nodemon app.js"
   },
   "keywords": [],
