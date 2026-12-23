@@ -1,3 +1,5 @@
+import {installBoard} from "./orderBoard.js";
+import { queueAlerts } from "../alerts.js";
 import { customers } from "./customerOrders.js";
 import { ordersChanged } from "./orderEvents.js";
 import { parameters, orderPage } from "./orderPages.js";
@@ -43,7 +45,8 @@ async function authorize(req, res, next) {
   } catch (error) { failure(res, error); }
 }
 
-installReviews(router, protect, authorize, () => io.emit("sap:review"));
+installBoard(router,protect,authorize);
+installReviews(router, protect, authorize, id => {queueAlerts([id]); io.emit("sap:review")});
 
 for (const path of ["/customers","/customer-lines"]) {
   router.get(path,protect,authorize,async(req,res)=>{
@@ -77,7 +80,7 @@ router.get("/history", protect, authorize, async (req, res) => {
     const page = Number(req.query.page ?? 1);
     if (!Number.isSafeInteger(page) || page < 1 || page > 1000000)
       throw new SyncError("Invalid history page", 400);
-    res.json(await getService().history(page, req.query.summary === "1"));
+    res.json({...await getService().history(page, req.query.summary === "1"),scheduleEnabled:process.env.SAP_SCHEDULE_ENABLED!=="false"});
   } catch (error) { failure(res, error); }
 });
 

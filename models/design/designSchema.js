@@ -3,6 +3,11 @@ import mongoose from "mongoose";
 const designSchema = new mongoose.Schema(
   {
     unique_id: { type: String, required: true, unique: true },
+    workflowEvents: {
+      type: [mongoose.Schema.Types.Mixed],
+      select: false,
+      default: undefined,
+    },
     workflowVersion: { type: Number, min: 0 },
     saleorder_no: { type: Number, required: true },
     item_line_no: { type: Number, required: true },

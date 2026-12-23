@@ -77,6 +77,7 @@ const SO_Schema = new mongoose.Schema(
     sap_last_event: Date,
     sap_decision: { type: mongoose.Schema.Types.Mixed, select: false },
     sap_events: { type: [mongoose.Schema.Types.Mixed], default: undefined, select: false },
+    sap_changed_at: Date,
     sap_sync_time: { type: Date, default: null },
   },
   { timestamps: true },

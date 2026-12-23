@@ -1,3 +1,7 @@
+import { observe, ready, handleError } from "./middlewares/operations.js";
+import alerts from "./routes/alerts.js";
+import { management } from "./routes/management.js";
+import { admin } from "./middlewares/access.js";
 import protect, {
   socketAuth,
   watchSession,
@@ -42,13 +46,15 @@ io.use(socketAuth);
 io.on("connection", (socket) => {
   watchSession(socket);
   subscribe(socket);
-  console.log("Client connected:", socket.id);
-  socket.on("disconnect", () => {
-    console.log(" Client disconnected:", socket.id);
-  });
 });
 
 // Middleware
+app.use(observe);
+app.get("/health/live", (_, res) =>
+  res.set("Cache-Control", "no-store").json({ live: true }),
+);
+app.get("/health/ready", ready);
+app.use("/store/save", express.json({ limit: "5mb" }));
 app.use(express.json());
 app.use(cors());
 
@@ -63,26 +69,40 @@ app.use("/artworkImages", protectedFiles(ARTWORK_PATH || "uploads"));
 app.use("/user", userRoutes);
 app.use("/sap", sapFetchRoutes);
 app.use("/salesorder", protect, allow(rules.salesorder), SO_Routes);
+app.use("/alerts", protect, alerts);
+app.get("/management", protect, allow(admin), management);
 app.use("/design", protect, allow(rules.design), DesignRoutes);
 app.use("/store", protect, allow(rules.store), StoreRoutes);
 app.use("/machine", protect, allow(rules.machine), MachineRoutes);
 app.use("/employee", protect, allow(rules.employee), EmployeeRoutes);
 
-app.use((err, req, res, next) => {
-  if (res.headersSent) return next(err);
-  const invalid =
-    err.name === "MulterError" ||
-    err.status === 400 ||
-    err.name === "ValidationError";
-  res.status(invalid ? 400 : 500).json({
-    message: invalid
-      ? "Invalid data or unsupported file."
-      : "Unable to complete request.",
-  });
-});
-
+app.use(
+  [
+    "/user",
+    "/sap",
+    "/salesorder",
+    "/alerts",
+    "/management",
+    "/design",
+    "/store",
+    "/machine",
+    "/employee",
+    "/health",
+  ],
+  (_req, res) => res.status(404).json({ message: "API route not found." }),
+);
 app.use(express.static(path.join(process.cwd(), "build")));
-
-app.use((req, res) => {
-  res.sendFile(path.join(process.cwd(), "build", "index.html"));
+app.use((req, res, next) => {
+  if (
+    !["GET", "HEAD"].includes(req.method) ||
+    req.path.startsWith("/assets/") ||
+    !req.accepts("html")
+  )
+    return res.sendStatus(404);
+  res
+    .set("Cache-Control", "no-cache")
+    .sendFile(path.join(process.cwd(), "build", "index.html"), (err) => {
+      if (err) next(err);
+    });
 });
+app.use(handleError);

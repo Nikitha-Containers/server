@@ -1,13 +1,17 @@
+import { startAlerts } from "./routes/alerts.js";
 import "dotenv/config";
 import mongoose from "mongoose";
-import { httpServer } from "./application.js";
+import { httpServer, io } from "./application.js";
 import { scheduleSync } from "./routes/salesOrder/sapFetchRoutes.js";
 
 const { DB_CONNECTION, DATABASE, PORT } = process.env;
 try {
+  if (!["true", "false"].includes(process.env.SAP_SCHEDULE_ENABLED ?? "true"))
+    throw new Error("Invalid SAP_SCHEDULE_ENABLED");
   await mongoose.connect(DB_CONNECTION + DATABASE);
   console.log("MongoDB connected");
-  scheduleSync();
+  startAlerts(io);
+  if (process.env.SAP_SCHEDULE_ENABLED !== "false") scheduleSync();
   httpServer.listen(PORT, "0.0.0.0", () =>
     console.log("Server running on", PORT),
   );

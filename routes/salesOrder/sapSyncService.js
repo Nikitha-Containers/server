@@ -182,6 +182,7 @@ export function createSync({ http, model, notify, sleep = wait }) {
             continue;
           }
           const update = { $set: { ...doc, sap_sync_time: new Date() }, $setOnInsert: { status: 1 } };
+          if (old) update.$set.sap_changed_at = update.$set.sap_sync_time;
           auditUpdate(old, doc, update);
           writes.push({ updateOne: {
             filter: { unique_id: row.unique_id },

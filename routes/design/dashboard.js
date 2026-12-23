@@ -292,6 +292,7 @@ export async function detail(key, unique_id) {
   }).lean();
   return design ? { design } : null;
 }
+import { timeline } from "./tracking.js";
 export function installDashboard(router) {
   const gate = (req, res, next) => {
     const key = stages.get(req.user.department);
@@ -306,6 +307,26 @@ export function installDashboard(router) {
     if (req.query.refresh === "1") invalidateDashboard(req.stageKey);
     const result = await dashboardPage(req.stageKey, params);
     res.set("Server-Timing", "orders;dur=" + result.queryMs).json(result);
+  });
+  router.get("/tracking/:id", gate, async (req, res) => {
+    const unique_id = req.params.id;
+    if (unique_id.length > 160) return res.sendStatus(400);
+    const key = req.stageKey;
+    const [order, design] = await Promise.all([
+      Order.findOne({ unique_id, ...(key === designing ? active : {}) })
+        .select(
+          "createdAt status sap_cancelled sap_revision item_quantity due_date +sap_decision +sap_events",
+        )
+        .lean(),
+      Design.findOne({
+        unique_id,
+        ...(key === designing ? {} : eligibility(key)),
+      })
+        .select("+workflowEvents")
+        .lean(),
+    ]);
+    if (key === designing ? !order : !design) return res.sendStatus(404);
+    res.set("Cache-Control", "no-store").json(timeline(order, design));
   });
   router.get("/detail/:id", gate, async (req, res) => {
     if (req.params.id.length > 160) return res.sendStatus(400);

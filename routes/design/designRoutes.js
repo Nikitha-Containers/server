@@ -1,5 +1,8 @@
-import {installPlanning,invalidatePlans} from "./planning.js";
-import {installDashboard,invalidateDashboard} from "./dashboard.js";
+import {quantityError} from "./orderQuantities.js";
+import {queueAlerts} from "../alerts.js";
+import { activity } from "./tracking.js";
+import { installPlanning, invalidatePlans } from "./planning.js";
+import { installDashboard, invalidateDashboard } from "./dashboard.js";
 import { ownedUpdate, safeName } from "../../middlewares/access.js";
 import { unlink } from "node:fs/promises";
 import Order from "../../models/salesOrder/SO_Schema.js";
@@ -365,6 +368,8 @@ router.post("/add", uploadComp.any(), async (req, res) => {
       typeof raw === "string" && /^(-1|0|[1-9]\d*)$/.test(raw)
         ? Number(raw)
         : raw;
+    const issue=quantityError(patch,existingDesign);
+    if(issue)return res.status(400).json({message:issue});
     const problem = validateTransition(
       req.user.department,
       order,
@@ -373,23 +378,35 @@ router.post("/add", uploadComp.any(), async (req, res) => {
       patch,
     );
     if (problem) return reject(res, problem);
-    const design = await persist(Design, existingDesign, patch);
+    const design = await persist(
+      Design,
+      existingDesign,
+      patch,
+      activity(req.user, existingDesign, patch, order),
+    );
     if (!design) return reject(res, stale());
     saved = true;
+    queueAlerts([unique_id]);
     invalidateReviews();
     invalidateDashboard();
-    if(req.user.department==="Planning")invalidatePlans();
+    if (req.user.department === "Planning") invalidatePlans();
     io.emit("design:updated");
 
     res.status(201).json({
       success: true,
       message: "Design saved successfully",
-      design,
+      design: design.toObject
+        ? design.toObject({
+            transform: (_, obj) => {
+              delete obj.workflowEvents;
+              return obj;
+            },
+          })
+        : design,
     });
   } catch (error) {
     if (error.code === 11000) return reject(res, stale());
-    console.error(error.name);
-    res.status(400).json({ success: false, error: error.message });
+    throw error;
   }
 });
 
@@ -398,9 +415,7 @@ router.get("/", async (req, res) => {
   try {
     const allDesign = await Design.find();
     res.status(200).json({ success: true, allDesign });
-  } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
-  }
+  } catch (error) { throw error; }
 });
 
 export default router;

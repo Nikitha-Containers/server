@@ -1,3 +1,4 @@
+import { queueAlerts } from "../alerts.js";
 import {invalidateDashboard} from "../design/dashboard.js";
 import {has} from "../../middlewares/access.js";
 import { invalidateOrders } from "./orderPages.js";
@@ -14,6 +15,7 @@ export function subscribe(socket) {
 }
 
 export function ordersChanged(io,ids) {
+  queueAlerts(ids);
   invalidateDashboard("design");
   invalidateOrders();
   invalidateReviews();

@@ -91,7 +91,7 @@ const fields = "unique_id saleorder_no item_line_no customer_name item_quantity 
 const designFields = "unique_id item_quantity " + ["planning",...stages].map(k=>k+"_status "+k+"_work_details").join(" ");
 
 // Project stage flags in MongoDB instead of loading component and work payloads.
-const designProjection = {unique_id:1,item_quantity:1,_id:0};
+export const designProjection = {unique_id:1,item_quantity:1,_id:0};
 for (const key of ["planning", ...stages]) {
   designProjection[key+"_status"]=1;
   const field=key+"_work_details";
@@ -125,7 +125,8 @@ export const reviewList=snapshot(async()=>{
   items.sort((a,b)=>Number(b.pending)-Number(a.pending) || (b.lastEvent||0)-(a.lastEvent||0) || a.id.localeCompare(b.id));
   return {items,pendingCount:items.filter(r=>r.pending).length};
 },30000);
-export const invalidateReviews=reviewList.reset;
+export let reviewGeneration=0;
+export const invalidateReviews=()=>{reviewGeneration++;reviewList.reset()};
 
 export function installReviews(router, protect, authorize, notify) {
   router.get("/reviews", protect, authorize, async (req,res) => {
@@ -166,7 +167,7 @@ export function installReviews(router, protect, authorize, notify) {
       {$set:{sap_decision:{action,revision,scope:r.scope},sap_last_event:at},$push:{sap_events:event}});
     if (!result.matchedCount) return conflict();
     invalidateReviews();
-    notify();
+    notify(o.unique_id);
     res.json({success:true});
   });
 }
