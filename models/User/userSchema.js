@@ -4,6 +4,11 @@ import speakeasy from "speakeasy";
 
 const userSchema = new mongoose.Schema(
   {
+    sessionVersion: { type: Number, default: 0, select: false },
+    otpChallenge: { type: String, select: false },
+    otpExpires: { type: Date, select: false },
+    otpAttempts: { type: Number, select: false },
+    otpCounter: { type: Number, select: false },
     userID: { type: Number, unique: true },
     empID: { type: String, unique: true },
     email: { type: String, unique: true, required: true },

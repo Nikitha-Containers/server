@@ -3,6 +3,12 @@ import mongoose from "mongoose";
 const designSchema = new mongoose.Schema(
   {
     unique_id: { type: String, required: true, unique: true },
+    workflowEvents: {
+      type: [mongoose.Schema.Types.Mixed],
+      select: false,
+      default: undefined,
+    },
+    workflowVersion: { type: Number, min: 0 },
     saleorder_no: { type: Number, required: true },
     item_line_no: { type: Number, required: true },
     posting_date: { type: Date },
@@ -65,6 +71,33 @@ const designSchema = new mongoose.Schema(
 
   { timestamps: true },
 );
+
+// Only include designs ready for each queue. Status at the end also covers
+// the three summary counts without indexing component data.
+const queues = [
+  "design",
+  "printingmanager",
+  "flim_plate",
+  "planning",
+  "coating",
+  "printingteam",
+  "varnish",
+  "fabrication",
+  "dispatch",
+];
+queues.slice(1).forEach((key, index) => {
+  const prev = queues[index] + "_status";
+  designSchema.index(
+    {
+      [prev]: 1,
+      saleorder_no: -1,
+      item_line_no: -1,
+      unique_id: 1,
+      [key + "_status"]: 1,
+    },
+    { name: "queue_" + key, partialFilterExpression: { [prev]: 2 } },
+  );
+});
 
 const Design = mongoose.model("upsDesign", designSchema);
 

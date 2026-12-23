@@ -9,24 +9,15 @@ export class SyncError extends Error {
 }
 
 export function canSync(user) {
-  return (
-    user?.status === 1 &&
+  return user?.status === 1 &&
     ["Planning", "Designing"].includes(user.department) &&
-    (user.sidemenus || "")
-      .split(",")
-      .some((key) => key.trim() === "Sync With SO")
-  );
+    (user.sidemenus || "").split(",").some(key => key.trim() === "Sync With SO");
 }
 
 export function indiaDay(now) {
   return new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  })
-    .format(now)
-    .replaceAll("-", "");
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(now).replaceAll("-", "");
 }
 
 function normalizeSapDateTime(value) {
@@ -39,18 +30,15 @@ function normalizeSapDateTime(value) {
   return date;
 }
 
-const clean = (value) => (value === "NULL" ? null : value);
+const clean = value => value === "NULL" ? null : value;
 
 export function parseOrders(data) {
-  if (
-    String(data?.status).toLowerCase() !== "true" ||
-    !Array.isArray(data.Data) ||
-    !data.Data.length
-  ) {
+  if (String(data?.status).toLowerCase() !== "true" ||
+      !Array.isArray(data.Data) || !data.Data.length) {
     throw new SyncError("SAP did not return a confirmed result");
   }
   const seen = new Set();
-  const rows = data.Data.flatMap((part) => {
+  const rows = data.Data.flatMap(part => {
     let items;
     try {
       items = JSON.parse(part?.JSONRESULT);
@@ -61,21 +49,12 @@ export function parseOrders(data) {
     return items;
   });
   return rows.map((rec, index) => {
-    const numeric = (v) =>
-      (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) &&
-      Number.isFinite(Number(v));
-    const validId = (v) =>
-      numeric(v) && Number.isSafeInteger(Number(v)) && Number(v) >= 0;
-    if (
-      !validId(rec?.DocNum) ||
-      !validId(rec.LineNum) ||
-      !validId(rec.DocEntry) ||
-      !rec.DocDate ||
-      rec.DocDate === "NULL" ||
-      !String(rec.ItemCode ?? "").trim() ||
-      rec.ItemCode === "NULL" ||
-      ![rec.Quantity, rec.Price, rec.LineTotal].every(numeric)
-    ) {
+    const numeric = v => (typeof v === "number" ||
+      (typeof v === "string" && v.trim() !== "")) && Number.isFinite(Number(v));
+    const validId = v => numeric(v) && Number.isSafeInteger(Number(v)) && Number(v) >= 0;
+    if (!validId(rec?.DocNum) || !validId(rec.LineNum) || !validId(rec.DocEntry) ||
+        !rec.DocDate || rec.DocDate === "NULL" || !String(rec.ItemCode ?? "").trim() ||
+        rec.ItemCode === "NULL" || ![rec.Quantity, rec.Price, rec.LineTotal].every(numeric)) {
       throw new SyncError("Invalid SAP order at row " + (index + 1));
     }
     const saleorder_no = Number(rec.DocNum);
@@ -84,11 +63,8 @@ export function parseOrders(data) {
     if (seen.has(key)) throw new SyncError("Duplicate SAP line " + key);
     seen.add(key);
     let sap_cancelled;
-    try {
-      sap_cancelled = cancellation(rec);
-    } catch {
-      throw new SyncError("Invalid SAP cancellation flag for " + key);
-    }
+    try { sap_cancelled = cancellation(rec); }
+    catch { throw new SyncError("Invalid SAP cancellation flag for " + key); }
     return {
       sap_cancelled,
       unique_id: `SO_${saleorder_no}_${item_line_no}`,
@@ -149,28 +125,18 @@ export function parseOrders(data) {
 }
 
 async function fetchOrders(http, url, day, sleep, end) {
-  if (!/^https?:\/\//i.test(url || ""))
-    throw new SyncError("Configure SAP_SO_URL on the server", 503);
+  if (!/^https?:\/\//i.test(url || "")) throw new SyncError("Configure SAP_SO_URL on the server", 503);
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await http.get(url, {
-        params: { FromDate: day, ToDate: end },
-        timeout: 30000,
+        params: { FromDate: day, ToDate: end }, timeout: 30000
       });
       return response.data;
     } catch (error) {
       const status = error.response?.status;
-      const transient =
-        [408, 429, 500, 502, 503, 504].includes(status) ||
-        [
-          "ECONNABORTED",
-          "ETIMEDOUT",
-          "ECONNRESET",
-          "ECONNREFUSED",
-          "EAI_AGAIN",
-        ].includes(error.code);
-      if (!transient || attempt >= 2)
-        throw new SyncError("SAP request failed. Please retry later.");
+      const transient = [408, 429, 500, 502, 503, 504].includes(status) ||
+        ["ECONNABORTED", "ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN"].includes(error.code);
+      if (!transient || attempt >= 2) throw new SyncError("SAP request failed. Please retry later.");
       await sleep(1000 * 2 ** attempt);
     }
   }
@@ -178,103 +144,65 @@ async function fetchOrders(http, url, day, sleep, end) {
 
 export function createSync({ http, model, notify, sleep = wait }) {
   let running = false;
-  return async function run(
-    url,
-    now = new Date(),
-    range,
-    guard = async () => {},
-    timings = {},
-  ) {
+  return async function run(url, now = new Date(), range, guard = async () => {}, timings = {}) {
     if (running) throw new SyncError("SAP sync is already running", 409);
     running = true;
     try {
-      const started = performance.now();
+      const started=performance.now();
       let payload;
       try {
-        payload = await fetchOrders(
-          http,
-          url,
-          range?.from ?? indiaDay(now),
-          sleep,
-          range?.to ?? indiaDay(now),
-        );
-      } finally {
-        timings.sapMs = Math.round(performance.now() - started);
-      }
-      const parsedAt = performance.now();
-      const rows = parseOrders(payload);
-      timings.parseMs = Math.round(performance.now() - parsedAt);
-      timings.readMs = 0;
-      timings.writeMs = 0;
-      const result = {
-        received: rows.length,
-        inserted: 0,
-        updated: 0,
-        unchanged: 0,
-      };
-      const writes = [];
-      const batchSize = 500;
+        payload=await fetchOrders(http,url,range?.from ?? indiaDay(now),sleep,range?.to ?? indiaDay(now));
+      } finally {timings.sapMs=Math.round(performance.now()-started);}
+      const parsedAt=performance.now();
+      const rows=parseOrders(payload);
+      timings.parseMs=Math.round(performance.now()-parsedAt);
+      timings.readMs=0;
+      timings.writeMs=0;
+      const result={received:rows.length,inserted:0,updated:0,unchanged:0};
+      const writes=[];
+      const batchSize=500;
       // Validate all rows and detect document conflicts before starting any writes.
-      for (let offset = 0; offset < rows.length; offset += batchSize) {
-        const batch = rows.slice(offset, offset + batchSize);
-        const readAt = performance.now();
-        const existing = await model
-          .find({ unique_id: { $in: batch.map((r) => r.unique_id) } })
-          .lean();
-        timings.readMs += Math.round(performance.now() - readAt);
-        const byId = new Map(existing.map((row) => [row.unique_id, row]));
-        for (const row of batch) {
+      for(let offset=0;offset<rows.length;offset+=batchSize){
+        const batch=rows.slice(offset,offset+batchSize);
+        const readAt=performance.now();
+        const existing=await model.find({unique_id:{$in:batch.map(r=>r.unique_id)}}).lean();
+        timings.readMs+=Math.round(performance.now()-readAt);
+        const byId=new Map(existing.map(row=>[row.unique_id,row]));
+        for(const row of batch){
           const old = byId.get(row.unique_id);
           // Cast only SAP-owned fields. Never reset local status or timestamps from defaults.
-          const fields = Object.fromEntries(
-            Object.entries(row).filter(([, v]) => v !== undefined),
-          );
+          const fields = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined));
           const doc = { ...fields, ...model.castObject(fields) };
           if (old?.doc_entry != null && old.doc_entry !== doc.doc_entry) {
-            throw new SyncError(
-              "Conflicting SAP document for " + row.unique_id,
-            );
+            throw new SyncError("Conflicting SAP document for " + row.unique_id);
           }
-          if (
-            old &&
-            Object.entries(doc).every(([key, value]) =>
-              value instanceof Date
-                ? old[key]?.valueOf() === +value
-                : old[key] === value,
-            )
-          ) {
+          if (old && Object.entries(doc).every(([key, value]) =>
+            value instanceof Date ? old[key]?.valueOf() === +value : old[key] === value)) {
             result.unchanged++;
             continue;
           }
-          const update = {
-            $set: { ...doc, sap_sync_time: new Date() },
-            $setOnInsert: { status: 1 },
-          };
+          const update = { $set: { ...doc, sap_sync_time: new Date() }, $setOnInsert: { status: 1 } };
+          if (old) update.$set.sap_changed_at = update.$set.sap_sync_time;
           auditUpdate(old, doc, update);
-          writes.push({
-            updateOne: {
-              filter: { unique_id: row.unique_id },
-              update,
-              upsert: true,
-            },
-          });
+          writes.push({ updateOne: {
+            filter: { unique_id: row.unique_id },
+            update,
+            upsert: true
+          } });
         }
       }
-      if (writes.length) {
-        const ids =
-          writes.length <= 200
-            ? writes.map((w) => w.updateOne.filter.unique_id)
-            : null;
+      if(writes.length){
+        const ids=writes.length<=200 ? writes.map(w=>w.updateOne.filter.unique_id) : null;
         try {
-          for (let offset = 0; offset < writes.length; offset += batchSize) {
+          for(let offset=0;offset<writes.length;offset+=batchSize){
             await guard();
-            const writeAt = performance.now();
-            const batch = writes.slice(offset, offset + batchSize);
-            const written = await model.bulkWrite(batch);
-            timings.writeMs += Math.round(performance.now() - writeAt);
-            result.inserted += written.upsertedCount;
-            result.updated += written.matchedCount;
-            if (written.matchedCount + written.upsertedCount !== batch.length)
+            const writeAt=performance.now();
+            const batch=writes.slice(offset,offset+batchSize);
+            const written=await model.bulkWrite(batch);
+            timings.writeMs+=Math.round(performance.now()-writeAt);
+            result.inserted+=written.upsertedCount;
+            result.updated+=written.matchedCount;
+            if(written.matchedCount+written.upsertedCount!==batch.length)
               throw new Error("Incomplete SAP writes");
           }
         } finally {
