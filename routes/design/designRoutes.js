@@ -3,8 +3,8 @@ import {queueAlerts} from "../alerts.js";
 import { activity } from "./tracking.js";
 import { installArtwork } from "./artwork.js";
 import { installDesigning } from "./designing.js";
-import { designError } from "./designRules.js";
-import { printError, skippedAfter } from "./processes.js";
+import { designError, sameSheet } from "./designRules.js";
+import { filmError, printError, skippedAfter } from "./processes.js";
 import { snapshotArtwork } from "./artworkFile.js";
 import { installPlanning, invalidatePlans } from "./planning.js";
 import { installDashboard, invalidateDashboard } from "./dashboard.js";
@@ -383,10 +383,20 @@ router.post("/add", uploadComp.any(), async (req, res) => {
         delete patch.file_ext;
       } else Object.assign(patch, snapshotArtwork(order));
     }
+    // One sheet carries the lid and its inner side, whatever the page sent.
+    if (
+      patch.components &&
+      ["design_status", "printingmanager_status"].some((k) =>
+        Object.hasOwn(patch, k),
+      )
+    )
+      patch.components = sameSheet(patch.components);
     const issue =
       quantityError(patch, existingDesign) ||
       (Object.hasOwn(patch, "design_status") && designError(patch)) ||
-      (Object.hasOwn(patch, "printingmanager_status") && printError(patch));
+      (Object.hasOwn(patch, "printingmanager_status") && printError(patch)) ||
+      (Object.hasOwn(patch, "flim_plate_status") &&
+        filmError(patch, existingDesign));
     if (issue) return res.status(400).json({ message: issue, error: issue });
     const problem = validateTransition(
       req.user.department,

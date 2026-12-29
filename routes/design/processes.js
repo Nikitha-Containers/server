@@ -27,6 +27,12 @@ export function skippedAfter(key, design) {
   const components = Object.values(design.components || {}).filter(
     (c) => c && c.selected !== false,
   );
+  // Without printing there is no film or plate to prepare.
+  if (key === "printingmanager")
+    return components.length &&
+      !components.some((c) => hasWork(c, "printingteam"))
+      ? ["flim_plate"]
+      : [];
   const skipped = [];
   if (at < 0 || !components.length) return skipped;
   for (const next of order.slice(at + 1)) {
@@ -72,6 +78,28 @@ export function printError(patch) {
       if (final && !chosen.length && spec.none !== true)
         return `${name}: choose ${label}, or mark it as not needed.`;
     }
+  }
+  return null;
+}
+
+// Check the Film Plate form against the whole order, not only the components
+// that were sent. Only printed components need a film and a plate.
+export function filmError(patch, existing) {
+  const final = Number(patch.flim_plate_status) === 2;
+  const components = patch.components || existing?.components || {};
+  for (const [name, c] of Object.entries(components)) {
+    if (!c || c.selected === false) continue;
+    const film = c.filmAvailable ?? "";
+    const plate = c.filmPlateNo ?? "";
+    if (!["", "Yes", "No"].includes(film))
+      return `${name}: choose Yes or No for the film.`;
+    if (typeof plate !== "string" || plate.length > 60)
+      return `${name}: the plate number is too long.`;
+    if (!final || !hasWork(c, "printingteam")) continue;
+    if (film === "No")
+      return `${name}: the film is not ready. Save the order as pending.`;
+    if (film !== "Yes") return `${name}: choose Yes or No for the film.`;
+    if (!plate.trim()) return `${name}: enter the plate number.`;
   }
   return null;
 }

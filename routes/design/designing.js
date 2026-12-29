@@ -70,6 +70,37 @@ const designer = (req, res, next) =>
 const known = (req, res, next) =>
   req.params.id.length > 160 ? res.sendStatus(400) : next();
 
+// Other orders of the same item for the same customer, newest first.
+async function sameItem(unique_id) {
+  const order = await Order.findOne({ unique_id })
+    .select("card_code customer_name item_code item_description")
+    .lean();
+  if (!order) return null;
+  const same = {
+    ...(order.card_code
+      ? { card_code: order.card_code }
+      : { customer_name: order.customer_name }),
+    ...(order.item_code
+      ? { item_code: order.item_code }
+      : { item_description: order.item_description }),
+  };
+  if (Object.values(same).some((v) => !v)) return [];
+  return Order.find({ ...same, unique_id: { $ne: unique_id } })
+    .select("unique_id saleorder_no item_line_no")
+    .sort({ saleorder_no: -1, item_line_no: -1 })
+    .limit(50)
+    .lean();
+}
+// The print colours in a fixed order, to compare two orders.
+const inks = (c) =>
+  JSON.stringify(
+    ["normalColor", "splColor", "names"].map((group) =>
+      Object.entries(c?.printingColor?.[group] || {}).sort(([a], [b]) =>
+        a < b ? -1 : 1,
+      ),
+    ),
+  );
+
 export function installDesigning(router) {
   // A small picture of the artwork in use, for lists.
   router.get("/thumb/:id", known, async (req, res) => {
@@ -101,26 +132,9 @@ export function installDesigning(router) {
 
   // The latest completed design of the same item for the same customer.
   router.get("/last/:id", designer, known, async (req, res) => {
-    const { id: unique_id } = req.params;
-    const order = await Order.findOne({ unique_id })
-      .select("card_code customer_name item_code item_description")
-      .lean();
-    if (!order) return res.status(404).json({ message: "Sales order not found" });
-    const same = {
-      ...(order.card_code
-        ? { card_code: order.card_code }
-        : { customer_name: order.customer_name }),
-      ...(order.item_code
-        ? { item_code: order.item_code }
-        : { item_description: order.item_description }),
-    };
+    const orders = await sameItem(req.params.id);
+    if (!orders) return res.status(404).json({ message: "Sales order not found" });
     res.set("Cache-Control", "no-store");
-    if (Object.values(same).some((v) => !v)) return res.json(null);
-    const orders = await Order.find({ ...same, unique_id: { $ne: unique_id } })
-      .select("unique_id saleorder_no item_line_no")
-      .sort({ saleorder_no: -1, item_line_no: -1 })
-      .limit(50)
-      .lean();
     const designs = await Design.find({
       unique_id: { $in: orders.map((o) => o.unique_id) },
       design_status: 2,
@@ -157,6 +171,43 @@ export function installDesigning(router) {
       )?.at,
       components,
     });
+  });
+
+  // The plate each component had on the latest order of the same item.
+  router.get("/plates/:id", known, async (req, res) => {
+    if (req.user.department !== "Flim Plate" || !has(req.user, "Dashboard"))
+      return res.sendStatus(403);
+    const { id: unique_id } = req.params;
+    const [orders, current] = await Promise.all([
+      sameItem(unique_id),
+      Design.findOne({ unique_id }).select("components").lean(),
+    ]);
+    if (!orders || !current)
+      return res.status(404).json({ message: "Sales order not found" });
+    const designs = await Design.find({
+      unique_id: { $in: orders.map((o) => o.unique_id) },
+      flim_plate_status: 2,
+    })
+      .select("unique_id components")
+      .lean();
+    const found = {};
+    for (const o of orders) {
+      const design = designs.find((d) => d.unique_id === o.unique_id);
+      for (const name of Object.keys(current.components || {})) {
+        const c = design?.components?.[name];
+        const plate =
+          typeof c?.filmPlateNo === "string" ? c.filmPlateNo.trim() : "";
+        if (Object.hasOwn(found, name) || c?.filmAvailable !== "Yes" || !plate)
+          continue;
+        found[name] = {
+          plate,
+          so: o.saleorder_no,
+          line: o.item_line_no,
+          sameColours: inks(c) === inks(current.components[name]),
+        };
+      }
+    }
+    res.set("Cache-Control", "no-store").json(found);
   });
 
   // Submit and open the next new order of the same department.
