@@ -22,6 +22,7 @@ export function artworkView(order, design, user) {
     current: artworkInUse(order, design),
     next: changed ? orderArtwork(order) : null,
     changed,
+    plain: /^\s*plain\s*$/i.test(order?.plain_or_printed || ""),
     sap: sapArtwork(order),
     sapReplaced: artworkOpen(order, design) && sapReplaced(order),
     settled,

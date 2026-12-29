@@ -61,6 +61,7 @@ export function timeline(order, design, now = new Date()) {
       current,
       status,
       at: saved?.at,
+      skipped: Boolean(saved?.skipped),
       employee: saved?.employee,
       reason: status === 1 ? reason(design, key) : "",
       elapsed:

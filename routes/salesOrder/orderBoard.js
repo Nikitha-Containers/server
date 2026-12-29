@@ -318,11 +318,13 @@ export function installBoard(router, protect, authorize) {
           .select("emp_id name")
           .lean()
       : [];
-    res.set("Cache-Control", "no-store").json({
-      canReadWork,
-      people: Object.fromEntries(people.map((p) => [p.emp_id, p.name])),
-      canReadFiles: rules.files(req.user),
-      lines: lines.map((o) => detail(o, map.get(o.unique_id), req.user)),
-    });
+    res
+      .set("Cache-Control", "no-store")
+      .json({
+        canReadWork,
+        people: Object.fromEntries(people.map((p) => [p.emp_id, p.name])),
+        canReadFiles: rules.files(req.user),
+        lines: lines.map((o) => detail(o, map.get(o.unique_id), req.user)),
+      });
   });
 }

@@ -46,9 +46,9 @@ export const snapshotArtwork = (order) => ({
 export const artworkOpen = (order, design) =>
   Boolean(
     order &&
-    order.status === 1 &&
-    !order.sap_cancelled &&
-    design?.dispatch_status !== 2,
+      order.status === 1 &&
+      !order.sap_cancelled &&
+      design?.dispatch_status !== 2,
   );
 // After Designing completes, departments keep the file saved on the design.
 export const artworkInUse = (order, design) =>
@@ -69,6 +69,6 @@ export const artworkChanged = (order, design) =>
 export const sapReplaced = (order) =>
   Boolean(
     order?.artwork_upload?.file &&
-    artworkName(order) &&
-    lower(artworkName(order)) !== lower(order.artwork_upload.sap),
+      artworkName(order) &&
+      lower(artworkName(order)) !== lower(order.artwork_upload.sap),
   );

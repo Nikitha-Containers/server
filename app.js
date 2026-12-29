@@ -2,11 +2,7 @@ import { startAlerts } from "./routes/alerts.js";
 import "dotenv/config";
 import mongoose from "mongoose";
 import { httpServer, io } from "./application.js";
-import {
-  scheduleSync,
-  scheduleRecheck,
-  recheckDays,
-} from "./routes/salesOrder/sapFetchRoutes.js";
+import { scheduleSync, scheduleRecheck, recheckDays } from "./routes/salesOrder/sapFetchRoutes.js";
 
 const { DB_CONNECTION, DATABASE, PORT } = process.env;
 try {

@@ -6,7 +6,7 @@ export const loadArtwork = (unique_id, extra = "") =>
   Promise.all([
     Order.findOne({ unique_id })
       .select(
-        "unique_id status sap_cancelled saleorder_no item_line_no customer_name item_description file_name file_ext artwork_upload artwork_kept artwork_info " +
+        "unique_id status sap_cancelled saleorder_no item_line_no customer_name item_description file_name file_ext artwork_upload artwork_kept artwork_info plain_or_printed " +
           extra,
       )
       .lean(),

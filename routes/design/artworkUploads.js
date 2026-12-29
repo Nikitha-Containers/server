@@ -17,6 +17,7 @@ import {
   snapshotArtwork,
   uploadedArtwork,
 } from "./artworkFile.js";
+import { sapFolder, viewable } from "./artworkFolder.js";
 import { artworkView, stageOf } from "./artworkView.js";
 
 const LIMIT = 20 * 1024 * 1024;
@@ -60,28 +61,6 @@ const originalName = (file) =>
     .replace(/[\\/:*?"<>|\x00-\x1f]/g, "_")
     .slice(-160);
 
-// Names in a folder, kept for a short time because it can be large.
-function folder(directory) {
-  let kept;
-  return async () => {
-    if (kept && Date.now() - kept.at < 20000) return kept.names;
-    let names = null;
-    try {
-      names = new Set(
-        (await fs.readdir(path.resolve(directory))).map((n) =>
-          process.platform === "win32" ? n.toLowerCase() : n,
-        ),
-      );
-    } catch {
-      /* Reported to the page as an unreadable folder. */
-    }
-    kept = { at: Date.now(), names };
-    return names;
-  };
-}
-const sapFolder = folder(process.env.ARTWORK_PATH || "uploads");
-const viewable = /\.(png|jpe?g|gif|webp|bmp|tiff?|pdf)$/i;
-
 const views = ["none", "ready", "missing", "sap", "uploaded", "plain", "all"];
 async function artworkRows(q = "") {
   const [orders, designs, names] = await Promise.all([
@@ -112,16 +91,11 @@ async function artworkRows(q = "") {
         o.customer_name,
         o.item_description,
         o.item_code,
-      ].some((v) =>
-        String(v || "")
-          .toLowerCase()
-          .includes(text),
-      )
+      ].some((v) => String(v || "").toLowerCase().includes(text))
     )
       continue;
     const art = artworkInUse(o, d);
-    const name =
-      process.platform === "win32" ? art?.name.toLowerCase() : art?.name;
+    const name = process.platform === "win32" ? art?.name.toLowerCase() : art?.name;
     const plain = /^\s*plain\s*$/i.test(o.plain_or_printed || "");
     const row = {
       id: o.unique_id,
@@ -200,27 +174,19 @@ export default function artworkRoutes(io) {
   router.get("/next/:id", async (req, res) => {
     const { rows } = await artworkRows();
     const at = rows.findIndex((r) => r.id === req.params.id);
-    const next = [
-      ...rows.slice(at + 1),
-      ...rows.slice(0, Math.max(0, at)),
-    ].find((r) => r.none || r.missing);
+    const next = [...rows.slice(at + 1), ...rows.slice(0, Math.max(0, at))].find(
+      (r) => r.none || r.missing,
+    );
     res.json({ id: next?.id || null });
   });
 
   const reply = async (id, user) => {
     const [order, design] = await loadArtwork(id, "+artwork_log");
     if (!order) return null;
-    const { saleorder_no, item_line_no, customer_name, item_description } =
-      order;
+    const { saleorder_no, item_line_no, customer_name, item_description } = order;
     return {
       ...artworkView(order, design, user),
-      order: {
-        id,
-        saleorder_no,
-        item_line_no,
-        customer_name,
-        item_description,
-      },
+      order: { id, saleorder_no, item_line_no, customer_name, item_description },
       log: (order.artwork_log || [])
         .slice()
         .reverse()
@@ -237,8 +203,7 @@ export default function artworkRoutes(io) {
   };
   router.get("/order/:id", async (req, res) => {
     const data = await reply(req.params.id, req.user);
-    if (!data)
-      return res.status(404).json({ message: "Sales order not found" });
+    if (!data) return res.status(404).json({ message: "Sales order not found" });
     res.json(data);
   });
 
@@ -320,10 +285,7 @@ export default function artworkRoutes(io) {
       );
       if (written.matchedCount !== 1) {
         ordersChanged(io, [order.unique_id]);
-        throw fail(
-          409,
-          "The order moved while saving. Check the artwork again.",
-        );
+        throw fail(409, "The order moved while saving. Check the artwork again.");
       }
     }
     ordersChanged(io, [order.unique_id]);
@@ -333,10 +295,7 @@ export default function artworkRoutes(io) {
     const [order, design] = await loadArtwork(id, extra);
     if (!order) throw fail(404, "Sales order not found");
     if (!artworkOpen(order, design))
-      throw fail(
-        409,
-        "This order is dispatched or cancelled. Its artwork is locked.",
-      );
+      throw fail(409, "This order is dispatched or cancelled. Its artwork is locked.");
     if ((artworkInUse(order, design)?.key || "") !== from)
       throw fail(409, "The artwork changed. Check the files again.");
     return { order, design };
@@ -347,10 +306,7 @@ export default function artworkRoutes(io) {
     if (!file) throw fail(400, "Select a JPG, PNG, WEBP or PDF file.");
     try {
       if (!(await matches(file)))
-        throw fail(
-          400,
-          "This file is damaged or is not the type its name says.",
-        );
+        throw fail(400, "This file is damaged or is not the type its name says.");
       const { order, design } = await open(req.params.id, req.body?.from);
       const reason = reasonOf(req.body);
       if (artworkInUse(order, design) && !reason)
@@ -373,21 +329,15 @@ export default function artworkRoutes(io) {
     const sap = artworkName(order);
     if (to === "KEEP") {
       if (current?.source === "UPLOAD")
-        await change(
-          req,
-          order,
-          design,
-          {
-            ...(design?.design_status === 2
-              ? design.artworkUpload
-              : order.artwork_upload),
-          },
-          {
-            action: "KEEP",
-            name: current.name,
-            reason,
-          },
-        );
+        await change(req, order, design, {
+          ...(design?.design_status === 2
+            ? design.artworkUpload
+            : order.artwork_upload),
+        }, {
+          action: "KEEP",
+          name: current.name,
+          reason,
+        });
       else if (artworkChanged(order, design))
         await change(
           req,
@@ -403,11 +353,7 @@ export default function artworkRoutes(io) {
       if (to === "SAP") {
         if (!sap && !current)
           throw fail(409, "SAP has no artwork for this order.");
-        await change(req, order, design, null, {
-          action: "SAP",
-          name: sap,
-          reason,
-        });
+        await change(req, order, design, null, { action: "SAP", name: sap, reason });
       } else {
         const old = order.artwork_log?.findLast(
           (e) => e.file && uploadedArtwork(e).key === to,
@@ -427,9 +373,7 @@ export default function artworkRoutes(io) {
   // Show the exact problem for files and conflicts. Others stay generic.
   router.use((err, _req, res, next) => {
     if (err.code === "LIMIT_FILE_SIZE")
-      return res
-        .status(413)
-        .json({ message: "The file is larger than 20 MB." });
+      return res.status(413).json({ message: "The file is larger than 20 MB." });
     if (!err.known) return next(err);
     res.status(err.status).json({ message: err.message });
   });

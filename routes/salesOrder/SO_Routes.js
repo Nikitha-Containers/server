@@ -74,12 +74,13 @@ router.put("/:unique_id", async (req, res) => {
   if (status !== 0 && status !== 1)
     return res.status(400).json({ message: "Invalid order status" });
 
-  if (status === 0 && (await Design.exists({ unique_id, dispatch_status: 2 })))
+  if (
+    status === 0 &&
+    (await Design.exists({ unique_id, dispatch_status: 2 }))
+  )
     return res
       .status(409)
-      .json({
-        message: "This line is already dispatched. It cannot be cancelled.",
-      });
+      .json({ message: "This line is already dispatched. It cannot be cancelled." });
 
   const order = await salesOrder.findOneAndUpdate(
     { unique_id, status: status === 0 ? 1 : 0, sap_cancelled: { $ne: true } },

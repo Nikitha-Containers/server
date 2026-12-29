@@ -140,9 +140,7 @@ export function derive(o, d, now = new Date()) {
       "artwork",
       ["planning", info.at],
       info.at,
-      info.before
-        ? "Artwork changed by Planning"
-        : "Artwork uploaded by Planning",
+      info.before ? "Artwork changed by Planning" : "Artwork uploaded by Planning",
       steps.slice(0, index + 1).map(([, k]) => k),
       "",
     );

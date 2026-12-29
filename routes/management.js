@@ -225,7 +225,8 @@ export async function summarize(lines, configured, range, asOf = today()) {
     } else totals.dispatched++;
     for (const e of d.events || []) {
       const dep = departments.find((s) => s.key === e.key);
-      if (!dep || ![1, 2].includes(e.status)) continue;
+      // Nobody worked on a department that was not needed.
+      if (!dep || e.skipped || ![1, 2].includes(e.status)) continue;
       if (e.status === 2) {
         dep.completed++;
         totals.completed++;
