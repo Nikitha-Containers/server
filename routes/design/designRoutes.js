@@ -1,6 +1,8 @@
-import {quantityError} from "./orderQuantities.js";
-import {queueAlerts} from "../alerts.js";
+import { quantityError } from "./orderQuantities.js";
+import { queueAlerts } from "../alerts.js";
 import { activity } from "./tracking.js";
+import { installArtwork } from "./artwork.js";
+import { snapshotArtwork } from "./artworkFile.js";
 import { installPlanning, invalidatePlans } from "./planning.js";
 import { installDashboard, invalidateDashboard } from "./dashboard.js";
 import { ownedUpdate, safeName } from "../../middlewares/access.js";
@@ -22,6 +24,7 @@ import { io } from "../../application.js";
 const router = express.Router();
 installDashboard(router);
 installPlanning(router);
+installArtwork(router);
 
 function reject(res, problem) {
   const { status, code, message } = problem;
@@ -368,8 +371,16 @@ router.post("/add", uploadComp.any(), async (req, res) => {
       typeof raw === "string" && /^(-1|0|[1-9]\d*)$/.test(raw)
         ? Number(raw)
         : raw;
-    const issue=quantityError(patch,existingDesign);
-    if(issue)return res.status(400).json({message:issue});
+    // Designing completes the order with the artwork the order has now.
+    // A redesign keeps the artwork in use. Only Planning changes it after that.
+    if (order && Object.hasOwn(patch, "design_status")) {
+      if (existingDesign?.design_status === 2) {
+        delete patch.file_name;
+        delete patch.file_ext;
+      } else Object.assign(patch, snapshotArtwork(order));
+    }
+    const issue = quantityError(patch, existingDesign);
+    if (issue) return res.status(400).json({ message: issue });
     const problem = validateTransition(
       req.user.department,
       order,
@@ -399,6 +410,7 @@ router.post("/add", uploadComp.any(), async (req, res) => {
         ? design.toObject({
             transform: (_, obj) => {
               delete obj.workflowEvents;
+              delete obj.artworkEvents;
               return obj;
             },
           })
@@ -415,7 +427,9 @@ router.get("/", async (req, res) => {
   try {
     const allDesign = await Design.find();
     res.status(200).json({ success: true, allDesign });
-  } catch (error) { throw error; }
+  } catch (error) {
+    throw error;
+  }
 });
 
 export default router;

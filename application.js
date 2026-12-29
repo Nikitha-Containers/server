@@ -21,6 +21,7 @@ import userRoutes from "./routes/User/userRoutes.js";
 import SO_Routes from "./routes/salesOrder/SO_Routes.js";
 import sapFetchRoutes from "./routes/salesOrder/sapFetchRoutes.js";
 import DesignRoutes from "./routes/design/designRoutes.js";
+import artworkRoutes from "./routes/design/artworkUploads.js";
 import StoreRoutes from "./routes/stores/storeDataRoutes.js";
 import MachineRoutes from "./routes/machine/machineRoutes.js";
 import EmployeeRoutes from "./routes/employee/employeeRoutes.js";
@@ -72,6 +73,7 @@ app.use("/salesorder", protect, allow(rules.salesorder), SO_Routes);
 app.use("/alerts", protect, alerts);
 app.get("/management", protect, allow(admin), management);
 app.use("/design", protect, allow(rules.design), DesignRoutes);
+app.use("/artwork", protect, artworkRoutes(io));
 app.use("/store", protect, allow(rules.store), StoreRoutes);
 app.use("/machine", protect, allow(rules.machine), MachineRoutes);
 app.use("/employee", protect, allow(rules.employee), EmployeeRoutes);
@@ -84,6 +86,7 @@ app.use(
     "/alerts",
     "/management",
     "/design",
+    "/artwork",
     "/store",
     "/machine",
     "/employee",

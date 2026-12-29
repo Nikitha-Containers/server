@@ -322,7 +322,7 @@ export function installDashboard(router) {
         unique_id,
         ...(key === designing ? {} : eligibility(key)),
       })
-        .select("+workflowEvents")
+        .select("+workflowEvents +artworkEvents")
         .lean(),
     ]);
     if (key === designing ? !order : !design) return res.sendStatus(404);

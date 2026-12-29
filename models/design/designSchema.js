@@ -8,6 +8,14 @@ const designSchema = new mongoose.Schema(
       select: false,
       default: undefined,
     },
+    // The manual upload this design uses. Empty when it uses the SAP file.
+    artworkUpload: { type: mongoose.Schema.Types.Mixed },
+    // Artwork changes made by Planning after Designing completed.
+    artworkEvents: {
+      type: [mongoose.Schema.Types.Mixed],
+      select: false,
+      default: undefined,
+    },
     workflowVersion: { type: Number, min: 0 },
     saleorder_no: { type: Number, required: true },
     item_line_no: { type: Number, required: true },

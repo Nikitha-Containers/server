@@ -1,5 +1,7 @@
+import { artworkView } from "../design/artworkView.js";
 import Order from "../../models/salesOrder/SO_Schema.js";
 import Design from "../../models/design/designSchema.js";
+import Employee from "../../models/employee/employeeSchema.js";
 import { stages, rules } from "../../middlewares/access.js";
 import { timeline } from "../design/tracking.js";
 import { snapshot, parameters } from "./orderPages.js";
@@ -235,6 +237,7 @@ export function detail(o, d, user) {
   const { pending, closed, done, stage, state } = summarize(o, d);
   const data = {
     ...line,
+    artwork: artworkView(o, d, user),
     summary: { pending, closed, done, stage, state },
     timeline: full
       ? t
@@ -294,15 +297,32 @@ export function installBoard(router, protect, authorize) {
     const designs = await Design.find({
       unique_id: { $in: lines.map((o) => o.unique_id) },
     })
-      .select("+workflowEvents")
+      .select("+workflowEvents +artworkEvents")
       .lean();
     const map = new Map(designs.map((d) => [d.unique_id, d]));
-    res
-      .set("Cache-Control", "no-store")
-      .json({
-        canReadWork: rules.design(req.user, "GET"),
-        canReadFiles: rules.files(req.user),
-        lines: lines.map((o) => detail(o, map.get(o.unique_id), req.user)),
-      });
+    const canReadWork = rules.design(req.user, "GET");
+    // Work details store employee IDs. Send their names with the order.
+    const ids = new Set();
+    if (canReadWork)
+      for (const d of designs)
+        for (const k of ["coating", "printingteam", "varnish"]) {
+          const work = d[k + "_work_details"] || {};
+          for (const id of [
+            work.instructor_name,
+            ...Object.values(work.operator_map || {}),
+          ])
+            if (typeof id === "string" && id) ids.add(id);
+        }
+    const people = ids.size
+      ? await Employee.find({ emp_id: { $in: [...ids] } })
+          .select("emp_id name")
+          .lean()
+      : [];
+    res.set("Cache-Control", "no-store").json({
+      canReadWork,
+      people: Object.fromEntries(people.map((p) => [p.emp_id, p.name])),
+      canReadFiles: rules.files(req.user),
+      lines: lines.map((o) => detail(o, map.get(o.unique_id), req.user)),
+    });
   });
 }

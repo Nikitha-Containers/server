@@ -72,11 +72,26 @@ const SO_Schema = new mongoose.Schema(
     source_path: { type: String, default: "" },
     status: { type: Number, default: 1 }, // 1 = Active , 0 = Cancel
 
+    // Artwork uploaded by Planning. It is used before the SAP file.
+    artwork_upload: { type: mongoose.Schema.Types.Mixed },
+    // The SAP file name Planning decided not to use after Designing completed.
+    artwork_kept: String,
+    artwork_info: { type: mongoose.Schema.Types.Mixed },
+    artwork_log: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: undefined,
+      select: false,
+    },
+
     sap_cancelled: Boolean,
     sap_revision: String,
     sap_last_event: Date,
     sap_decision: { type: mongoose.Schema.Types.Mixed, select: false },
-    sap_events: { type: [mongoose.Schema.Types.Mixed], default: undefined, select: false },
+    sap_events: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: undefined,
+      select: false,
+    },
     sap_changed_at: Date,
     sap_sync_time: { type: Date, default: null },
   },
@@ -85,12 +100,15 @@ const SO_Schema = new mongoose.Schema(
 
 SO_Schema.index({ saleorder_no: 1, item_line_no: 1 }, { unique: true });
 
-SO_Schema.index({sap_sync_time:-1});
-SO_Schema.index({sap_last_event:-1},{sparse:true});
-SO_Schema.index({sap_cancelled:1},{partialFilterExpression:{sap_cancelled:true}});
-SO_Schema.index({status:1,saleorder_no:-1,item_line_no:-1});
+SO_Schema.index({ sap_sync_time: -1 });
+SO_Schema.index({ sap_last_event: -1 }, { sparse: true });
+SO_Schema.index(
+  { sap_cancelled: 1 },
+  { partialFilterExpression: { sap_cancelled: true } },
+);
+SO_Schema.index({ status: 1, saleorder_no: -1, item_line_no: -1 });
 
-SO_Schema.index({card_code:1,saleorder_no:-1,item_line_no:-1});
+SO_Schema.index({ card_code: 1, saleorder_no: -1, item_line_no: -1 });
 const salesOrder = mongoose.model("salesOrder", SO_Schema);
 
 export default salesOrder;

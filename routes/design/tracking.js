@@ -84,10 +84,25 @@ export function timeline(order, design, now = new Date()) {
     if (e.at)
       events.push({
         at: e.at,
-        stage: "SAP",
-        action: e.type === "DECISION" ? "Decision recorded" : "Order updated",
+        stage: e.type === "LOCAL" ? "Sales order" : "SAP",
+        action:
+          e.type === "LOCAL"
+            ? e.action === "RESTORE"
+              ? "Restored"
+              : "Cancelled"
+            : e.type === "DECISION"
+              ? "Decision recorded"
+              : "Order updated",
       });
   }
+  for (const e of design?.artworkEvents || [])
+    events.push({
+      at: e.at,
+      stage: "Planning",
+      action: "Artwork changed",
+      name: e.name,
+      employee: e.employee,
+    });
   if (order?.createdAt)
     events.unshift({
       at: order.createdAt,
