@@ -34,11 +34,13 @@ const clean = value => value === "NULL" ? null : value;
 
 export function parseOrders(data) {
   if (String(data?.status).toLowerCase() !== "true" ||
-      !Array.isArray(data.Data) || !data.Data.length) {
+      !Array.isArray(data.Data)) {
     throw new SyncError("SAP did not return a confirmed result");
   }
   const seen = new Set();
+  // A successful response with no orders is a normal quiet day, not a failure.
   const rows = data.Data.flatMap(part => {
+    if (part && (part.JSONRESULT === null || part.JSONRESULT === "")) return [];
     let items;
     try {
       items = JSON.parse(part?.JSONRESULT);
@@ -55,7 +57,8 @@ export function parseOrders(data) {
     if (!validId(rec?.DocNum) || !validId(rec.LineNum) || !validId(rec.DocEntry) ||
         !rec.DocDate || rec.DocDate === "NULL" || !String(rec.ItemCode ?? "").trim() ||
         rec.ItemCode === "NULL" || ![rec.Quantity, rec.Price, rec.LineTotal].every(numeric)) {
-      throw new SyncError("Invalid SAP order at row " + (index + 1));
+      throw new SyncError("Invalid SAP order at row " + (index + 1) +
+        " (SO " + (rec?.DocNum ?? "?") + ", line " + (rec?.LineNum ?? "?") + ")");
     }
     const saleorder_no = Number(rec.DocNum);
     const item_line_no = Number(rec.LineNum);
@@ -124,19 +127,21 @@ export function parseOrders(data) {
   });
 }
 
-async function fetchOrders(http, url, day, sleep, end) {
+// The SAP API returns orders only when FromDate and ToDate are the same day.
+async function fetchOrders(http, url, day, sleep) {
   if (!/^https?:\/\//i.test(url || "")) throw new SyncError("Configure SAP_SO_URL on the server", 503);
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await http.get(url, {
-        params: { FromDate: day, ToDate: end }, timeout: 30000
+        params: { FromDate: day, ToDate: day }, timeout: 30000
       });
       return response.data;
     } catch (error) {
       const status = error.response?.status;
       const transient = [408, 429, 500, 502, 503, 504].includes(status) ||
         ["ECONNABORTED", "ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN"].includes(error.code);
-      if (!transient || attempt >= 2) throw new SyncError("SAP request failed. Please retry later.");
+      if (!transient || attempt >= 2)
+        throw Object.assign(new SyncError("SAP request failed. Please retry later."), { unreachable: true });
       await sleep(1000 * 2 ** attempt);
     }
   }
@@ -144,14 +149,14 @@ async function fetchOrders(http, url, day, sleep, end) {
 
 export function createSync({ http, model, notify, sleep = wait }) {
   let running = false;
-  return async function run(url, now = new Date(), range, guard = async () => {}, timings = {}) {
+  return async function run(url, now = new Date(), day = indiaDay(now), guard = async () => {}, timings = {}) {
     if (running) throw new SyncError("SAP sync is already running", 409);
     running = true;
     try {
       const started=performance.now();
       let payload;
       try {
-        payload=await fetchOrders(http,url,range?.from ?? indiaDay(now),sleep,range?.to ?? indiaDay(now));
+        payload=await fetchOrders(http,url,day,sleep);
       } finally {timings.sapMs=Math.round(performance.now()-started);}
       const parsedAt=performance.now();
       const rows=parseOrders(payload);

@@ -3,6 +3,7 @@ import { io } from "../../application.js";
 import { ordersChanged } from "./orderEvents.js";
 import express from "express";
 import salesOrder from "../../models/salesOrder/SO_Schema.js";
+import Design from "../../models/design/designSchema.js";
 
 const router = express.Router();
 
@@ -66,23 +67,54 @@ router.get("/all", async (req, res) => {
   });
 });
 
-// Cancel Sales Order (Soft Delete)
+// Cancel (status 0) or restore (status 1) a line locally. SAP is not changed.
 router.put("/:unique_id", async (req, res) => {
-  const cancelOrder = await salesOrder.findOneAndUpdate(
-    { unique_id: req.params.unique_id },
-    { status: 0 },
+  const { unique_id } = req.params;
+  const status = req.body?.status ?? 0;
+  if (status !== 0 && status !== 1)
+    return res.status(400).json({ message: "Invalid order status" });
+
+  if (
+    status === 0 &&
+    (await Design.exists({ unique_id, dispatch_status: 2 }))
+  )
+    return res
+      .status(409)
+      .json({ message: "This line is already dispatched. It cannot be cancelled." });
+
+  const order = await salesOrder.findOneAndUpdate(
+    { unique_id, status: status === 0 ? 1 : 0, sap_cancelled: { $ne: true } },
+    {
+      $set: { status },
+      $push: {
+        sap_events: {
+          type: "LOCAL",
+          at: new Date(),
+          actor: req.user.empID,
+          action: status === 0 ? "CANCEL" : "RESTORE",
+        },
+      },
+    },
     { new: true },
   );
 
-  if (!cancelOrder) {
-    return res.status(404).json({ message: "Order not found" });
+  if (!order) {
+    const current = await salesOrder.findOne({ unique_id }).lean();
+    if (!current) return res.status(404).json({ message: "Order not found" });
+    return res.status(409).json({
+      message: current.sap_cancelled
+        ? "SAP cancelled this line. Change it in SAP."
+        : status === 0
+          ? "This line is already cancelled."
+          : "This line is already active.",
+    });
   }
 
-  ordersChanged(io, [cancelOrder.unique_id]);
+  ordersChanged(io, [unique_id]);
   res.json({
     success: true,
-    message: "Sales Order Cancelled",
-    data: cancelOrder,
+    message: status === 0 ? "Sales Order Cancelled" : "Sales Order Restored",
+    data: order,
   });
 });
 

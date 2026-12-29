@@ -1,4 +1,6 @@
 import { snapshot } from "./orderPages.js";
+import { stages as departments } from "../../middlewares/access.js";
+import { artworkName } from "../design/artworkFile.js";
 import { randomUUID } from "node:crypto";
 import Order from "../../models/salesOrder/SO_Schema.js";
 import Design from "../../models/design/designSchema.js";
@@ -32,6 +34,10 @@ export function auditUpdate(old, doc, update) {
     if (before?.valueOf() !== doc[field]?.valueOf()) {
       changes.push({field, before, after:doc[field]});
     }
+  }
+  if (old) {
+    const before = artworkName(old), after = artworkName({...old, ...doc});
+    if (before !== after) changes.push({field:"artwork", before, after});
   }
   if (!changes.length) return;
   const at = new Date();
@@ -108,7 +114,7 @@ export const reviewList=snapshot(async()=>{
     const r=review(o,byId.get(o.unique_id));
     if(r.lastEvent || r.mismatch || r.cancelled) {
       // Revision tokens and history are fetched fresh when the row is inspected.
-      const {revision,scope,actions,...summary}=r;
+      const {revision,scope,...summary}=r;
       items.push(summary);
     }
   }
@@ -139,7 +145,16 @@ export function installReviews(router, protect, authorize, notify) {
     const matches=mode==="count" ? [] : items.filter(r=>(mode==="all" || r.pending) &&
       (!term || (r.id+" "+r.customer).toLowerCase().includes(term)));
     const page=Math.min(requested,Math.max(1,Math.ceil(matches.length/25)));
-    res.json({items:matches.slice((page-1)*25,page*25),pendingCount,total:matches.length,page,
+    const items25=matches.slice((page-1)*25,page*25);
+    if(mode==="pending" && items25.length) {
+      // Name the department each waiting line is in now.
+      const steps=[...departments.entries()];
+      const found=await Design.find({unique_id:{$in:items25.map(r=>r.id)}})
+        .select("unique_id "+steps.map(([,k])=>k+"_status").join(" ")).lean();
+      const at=new Map(found.map(d=>[d.unique_id,steps.find(([,k])=>Number(d[k+"_status"])!==2)?.[0] ?? "Dispatched"]));
+      items25.forEach((r,i)=>{items25[i]={...r,stage:(at.get(r.id) ?? "Designing").replace("Flim","Film")}});
+    }
+    res.json({items:items25,pendingCount,total:matches.length,page,
       canApprove:mayApprove(req.user.empID)});
   });
   router.get("/reviews/:id", protect, authorize, async (req,res) => {

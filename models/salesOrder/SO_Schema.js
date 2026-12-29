@@ -72,6 +72,13 @@ const SO_Schema = new mongoose.Schema(
     source_path: { type: String, default: "" },
     status: { type: Number, default: 1 }, // 1 = Active , 0 = Cancel
 
+    // Artwork uploaded by Planning. It is used before the SAP file.
+    artwork_upload: { type: mongoose.Schema.Types.Mixed },
+    // The SAP file name Planning decided not to use after Designing completed.
+    artwork_kept: String,
+    artwork_info: { type: mongoose.Schema.Types.Mixed },
+    artwork_log: { type: [mongoose.Schema.Types.Mixed], default: undefined, select: false },
+
     sap_cancelled: Boolean,
     sap_revision: String,
     sap_last_event: Date,

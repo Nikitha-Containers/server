@@ -19,10 +19,12 @@ const calendar = (u) =>
   u.department === "Planning" && has(u, "Machine Calendar");
 export const admin = (u) =>
   u.role === "Admin" && u.department === "Admin" && has(u, "All");
+export const mayUploadArtwork = (u) =>
+  u.department === "Planning" && has(u, "Artwork");
 const read = (m) => m === "GET" || m === "HEAD";
 export const rules = {
   design: (u, m) => stageUser(u) || (read(m) && calendar(u)),
-  files: (u) => stageUser(u) || admin(u),
+  files: (u) => stageUser(u) || admin(u) || mayUploadArtwork(u),
   machine: (u, m) =>
     admin(u) ||
     (read(m) && u.department === "Planning" && (stageUser(u) || calendar(u))),
@@ -138,7 +140,7 @@ export function validGrant(department, pages) {
   const allowed = ["Dashboard", "Sheet Taken"];
   if (["Planning", "Designing"].includes(department))
     allowed.push("Sync With SO");
-  if (department === "Planning") allowed.push("Machine Calendar");
+  if (department === "Planning") allowed.push("Machine Calendar", "Artwork");
   return (
     Array.isArray(pages) &&
     pages.length > 0 &&

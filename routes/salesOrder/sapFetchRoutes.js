@@ -5,7 +5,8 @@ import { ordersChanged } from "./orderEvents.js";
 import { parameters, orderPage } from "./orderPages.js";
 import { installReviews } from "./sapReview.js";
 import mongoose from "mongoose";
-import { coordinator } from "./sapCoordinator.js";
+import { coordinator, recheckRanges, todayIST } from "./sapCoordinator.js";
+import { setTimeout as wait } from "node:timers/promises";
 import express from "express";
 import axios from "axios";
 import cron from "node-cron";
@@ -23,7 +24,14 @@ const sync = createSync({
 let service;
 function getService() {
   if (mongoose.connection.readyState !== 1) throw new SyncError("Database unavailable", 503);
-  return service ??= coordinator(mongoose.connection.db, sync);
+  if (!service) {
+    const base = coordinator(mongoose.connection.db, sync);
+    service = { ...base, async execute(options) {
+      try { return await base.execute(options); }
+      finally { io.emit("sap:sync"); }
+    } };
+  }
+  return service;
 }
 
 function failure(res, error) {
@@ -84,9 +92,58 @@ router.get("/history", protect, authorize, async (req, res) => {
   } catch (error) { failure(res, error); }
 });
 
+// Result of each of the last 14 SAP dates, for the strip on Sync With SO.
+router.get("/days", protect, authorize, async (req, res) => {
+  try {
+    const days = await getService().recent(14);
+    const inApp = await salesOrder.aggregate([
+      { $match: { posting_date: { $gte: new Date(days[0].day + "T00:00:00Z") } } },
+      { $group: { _id: { $dateToString: { date: "$posting_date", format: "%Y-%m-%d" } }, n: { $sum: 1 } } }
+    ]);
+    const counts = new Map(inApp.map(r => [r._id, r.n]));
+    res.set("Cache-Control", "no-store").json({ days: days.map(d => ({ ...d, inApp: counts.get(d.day) ?? 0 })) });
+  } catch (error) { failure(res, error); }
+});
+
 mongoose.connection.once("open", () => {
   getService().init().catch(error => console.error("SAP history index setup failed", error.code));
 });
+
+// 0 or blank turns the nightly recheck off.
+export function recheckDays(value = process.env.SAP_RECHECK_DAYS) {
+  const days = Number(value || 0);
+  if (!Number.isInteger(days) || days < 0 || days > 180)
+    throw new Error("Invalid SAP_RECHECK_DAYS");
+  return days;
+}
+
+export async function recheck(days, service = getService(), pause = wait) {
+  for (const body of recheckRanges(days, todayIST(new Date()))) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const result = await service.execute({ trigger: "RECHECK", body });
+        console.info("SAP recheck", result);
+        break;
+      } catch (error) {
+        // Another sync holds the lock. Wait for it, then retry this range.
+        if (error instanceof SyncError && error.status === 409 && attempt < 5) {
+          await pause(60000);
+          continue;
+        }
+        console.error("SAP recheck", body.from, body.to, error instanceof SyncError ? error.message : error.name);
+        break;
+      }
+    }
+  }
+}
+
+export function scheduleRecheck() {
+  const days = recheckDays();
+  if (!days) return null;
+  return cron.schedule("7 2 * * *", () => recheck(days).catch(error =>
+    console.error("SAP recheck", error instanceof SyncError ? error.message : error.name)),
+    { timezone: "Asia/Kolkata" });
+}
 
 export const scheduleSync = () => cron.schedule("*/15 * * * *", async () => {
   try {

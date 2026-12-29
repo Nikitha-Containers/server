@@ -2,13 +2,20 @@ import mongoose from "mongoose";
 import express from "express";
 import Order from "../models/salesOrder/SO_Schema.js";
 import Design from "../models/design/designSchema.js";
-import { admin, has, stages } from "../middlewares/access.js";
+import { admin, has, mayUploadArtwork, stages } from "../middlewares/access.js";
 import { canSync } from "./salesOrder/sapSyncService.js";
 import {
   mayApprove,
   review,
   designProjection,
 } from "./salesOrder/sapReview.js";
+
+import {
+  artworkChanged,
+  artworkInUse,
+  artworkName,
+  sapReplaced,
+} from "./design/artworkFile.js";
 
 const schema = new mongoose.Schema(
   {
@@ -38,6 +45,7 @@ export function audiences(u) {
   if (admin(u)) list.push("management");
   if (has(u, "Dashboard") && stages.has(u.department))
     list.push(stages.get(u.department));
+  if (mayUploadArtwork(u)) list.push("artwork");
   if (canSync(u) && mayApprove(u.empID)) list.push("review");
   return list;
 }
@@ -54,8 +62,8 @@ export function derive(o, d, now = new Date()) {
   const key = steps[index]?.[1],
     stage = steps[index]?.[0]?.replace("Flim", "Film") || "Dispatch";
   const last = d?.last;
-  function add(kind, token, at, display, to = [key]) {
-    const id = JSON.stringify([o.unique_id, key, kind, token]);
+  function add(kind, token, at, display, to = [key], scope = key) {
+    const id = JSON.stringify([o.unique_id, scope, kind, token]);
     result.push({
       _id: id,
       lineId: o.unique_id,
@@ -107,6 +115,35 @@ export function derive(o, d, now = new Date()) {
     )
       add("handover", version, last.at, "Ready for " + stage);
   }
+  // Planning decides about a new SAP file. The current department is warned.
+  const replaced = artworkChanged(o, d);
+  if (replaced || sapReplaced(o))
+    add(
+      "artwork_sap",
+      [artworkInUse(o, d)?.key, artworkName(o)],
+      o.sap_last_event || o.updatedAt,
+      "SAP has another artwork. Choose the file to use",
+      ["artwork"],
+      "",
+    );
+  if (replaced)
+    add(
+      "artwork",
+      ["sap", artworkName(o)],
+      o.sap_last_event || o.updatedAt,
+      "Artwork changed in SAP. Check with Planning",
+    );
+  // Tell every department that has seen this order about a Planning change.
+  const info = o.artwork_info;
+  if (info && recent(info.at))
+    add(
+      "artwork",
+      ["planning", info.at],
+      info.at,
+      info.before ? "Artwork changed by Planning" : "Artwork uploaded by Planning",
+      steps.slice(0, index + 1).map(([, k]) => k),
+      "",
+    );
   if (o.due_date && Number.isFinite(+new Date(o.due_date))) {
     const due = ist(new Date(o.due_date));
     if (due < today) {
@@ -127,10 +164,13 @@ const projection = {
   ...Object.fromEntries(steps.map(([, k]) => [k + "_status", 1])),
   workflowVersion: 1,
   updatedAt: 1,
+  file_name: 1,
+  file_ext: 1,
+  artworkUpload: 1,
   last: { $arrayElemAt: ["$workflowEvents", -1] },
 };
 const fields =
-  "unique_id status sap_cancelled saleorder_no item_line_no customer_name createdAt updatedAt due_date item_quantity sap_revision sap_last_event +sap_decision";
+  "unique_id status sap_cancelled saleorder_no item_line_no customer_name createdAt updatedAt due_date item_quantity file_name file_ext artwork_upload artwork_kept artwork_info sap_revision sap_last_event +sap_decision";
 async function reconcile(orders, ids, now) {
   const [designs, existing] = await Promise.all([
     Design.aggregate([

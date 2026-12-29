@@ -101,12 +101,12 @@ export function validateTransition(department, order, current, body, patch) {
 
 // The unique_id index selects a single winner for concurrent first submissions.
 // A legacy row with no counter participates in the first guarded update as v0.
-export async function persist(Model, current, patch, event) {
+export async function persist(Model, current, patch, events = []) {
   if (!current)
     return Model.create({
       ...patch,
       workflowVersion: 1,
-      ...(event ? { workflowEvents: [event] } : {}),
+      ...(events.length ? { workflowEvents: events } : {}),
     });
   const version = versionOf(current);
   const filter = {
@@ -120,7 +120,9 @@ export async function persist(Model, current, patch, event) {
     {
       $set: patch,
       $inc: { workflowVersion: 1 },
-      ...(event ? { $push: { workflowEvents: event } } : {}),
+      ...(events.length
+        ? { $push: { workflowEvents: { $each: events } } }
+        : {}),
     },
     { new: true, runValidators: true },
   );
