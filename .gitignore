@@ -11,6 +11,7 @@
 # production
 /build
 
+/build_old
 /uploads
 # misc
 .DS_Store
