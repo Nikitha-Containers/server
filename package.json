@@ -5,12 +5,8 @@
   "main": "app.js",
   "type": "module",
   "scripts": {
-    "test": "node --test",
-    "check:access": "node scripts/checkAccess.js",
-    "check:workflow": "node scripts/checkWorkflow.js",
     "start": "node app.js",
-    "dev": "nodemon app.js",
-    "check:release": "node scripts/checkRelease.js"
+    "dev": "nodemon app.js"
   },
   "keywords": [],
   "author": "",
@@ -20,7 +16,6 @@
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
-    "crypto-js": "^4.2.0",
     "dotenv": "^17.2.2",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
