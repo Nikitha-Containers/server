@@ -50,6 +50,32 @@ const designSchema = new mongoose.Schema(
     planning_pending_details: { type: Object, default: {} },
     planning_status: { type: Number },
 
+    // Changes to the machine plan after Planning completed it.
+    planVersion: { type: Number, min: 0 },
+    planEvents: { type: [mongoose.Schema.Types.Mixed], default: undefined },
+    // When a team pressed Start for the first time.
+    coating_started_at: { type: Date },
+    printingteam_started_at: { type: Date },
+    varnish_started_at: { type: Date },
+    // Every click of a team at the machine. See routes/design/workLog.js.
+    coating_log: { type: [mongoose.Schema.Types.Mixed], default: undefined },
+    // The order of the steps, when the team changed it.
+    coating_order: { type: [String], default: undefined },
+    printingteam_order: { type: [String], default: undefined },
+    varnish_order: { type: [String], default: undefined },
+    // Who changed that order, and when.
+    coating_moves: { type: [mongoose.Schema.Types.Mixed], default: undefined },
+    printingteam_moves: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: undefined,
+    },
+    varnish_moves: { type: [mongoose.Schema.Types.Mixed], default: undefined },
+    printingteam_log: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: undefined,
+    },
+    varnish_log: { type: [mongoose.Schema.Types.Mixed], default: undefined },
+
     // Coating
     coating_work_details: { type: Object, default: {} },
     coating_pending_details: { type: Object, default: {} },

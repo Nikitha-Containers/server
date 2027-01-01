@@ -6,7 +6,14 @@ import { installDesigning } from "./designing.js";
 import { designError, sameSheet } from "./designRules.js";
 import { filmError, printError, skippedAfter } from "./processes.js";
 import { snapshotArtwork } from "./artworkFile.js";
-import { installPlanning, invalidatePlans } from "./planning.js";
+import {
+  installPlanning,
+  invalidatePlans,
+  planError,
+  planEvent,
+} from "./planning.js";
+import { installWork } from "./work.js";
+import { installReplan } from "./replan.js";
 import { installDashboard, invalidateDashboard } from "./dashboard.js";
 import { ownedUpdate, safeName } from "../../middlewares/access.js";
 import { unlink } from "node:fs/promises";
@@ -27,6 +34,8 @@ import { io } from "../../application.js";
 const router = express.Router();
 installDashboard(router);
 installPlanning(router);
+installReplan(router);
+installWork(router);
 installArtwork(router);
 installDesigning(router);
 
@@ -406,6 +415,12 @@ router.post("/add", uploadComp.any(), async (req, res) => {
       patch,
     );
     if (problem) return reject(res, problem);
+    const clash =
+      Object.hasOwn(patch, "planning_status") &&
+      (await planError(patch, existingDesign));
+    if (clash) return res.status(400).json({ message: clash, error: clash });
+    if (Number(patch.planning_status) === 2)
+      patch.planEvents = [planEvent(req.user, patch.planning_work_details)];
     const event = activity(req.user, existingDesign, patch, order);
     // Departments with nothing to do on this order complete by themselves.
     const skipped =

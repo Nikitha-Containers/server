@@ -18,6 +18,13 @@ const machineSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+
+    // Printing machines only: how many colours one run prints.
+    colours_per_run: {
+      type: Number,
+      enum: [1, 2],
+      default: 1,
+    },
   },
   {
     timestamps: true,
